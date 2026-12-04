@@ -1,67 +1,67 @@
-# ÇOK-KRİTER SIRALAMA SORGULARINDA PERFORMANS İYİLEŞTİRMELERİ
+# Performance Improvements in Multi-Criteria Ranking Queries
 
-Учебный проект для сравнения TOP-K и Skyline на SQL и Berkeley DB. Реализация на C++17; libspatialindex строит R-tree, узлы которого хранятся непосредственно в Berkeley DB. Python нужен только для создания автономного HTML-отчёта, дополнительных Python-пакетов нет.
+This project compares TOP-K and Skyline queries in SQL and Berkeley DB. The implementation uses C++17 and libspatialindex to build an R-tree whose nodes are stored directly in Berkeley DB. Python generates a standalone HTML report without additional packages.
 
-## Материалы для второго отчёта
+## Materials for the second interim report
 
-- [Глава 3 на английском](docs/chapter3.tex): вставить после главы 2 в основной LaTeX файл
-- [Новые ссылки BibTeX](docs/chapter3-references.bib): добавить записи в существующий `.bib`
-- [Установка и короткие tutorials библиотек](docs/libraries.md)
-- [Готовый отчёт по числу измерений](docs/measurements/dimensions/report.html): скачать репозиторий и открыть файл в браузере
-- [Сценарий озвученного показа на турецком](docs/demo-chapter3-tr.md)
+- [Chapter 3 in English](docs/chapter3.tex): insert after Chapter 2 in the main LaTeX document
+- [Additional BibTeX references](docs/chapter3-references.bib): add these entries to the existing `.bib` file
+- [Library installation and short tutorials](docs/libraries.md)
+- [Saved dimensionality report](docs/measurements/dimensions/report.html): download the repository and open this file in a browser
+- [Turkish narration script](docs/demo-chapter3-tr.md)
 
-Глава 3 использует реальные замеры из `docs/measurements/dimensions`. Это отдельный опыт с BBS в 2, 3, 4, 6 и 8 измерениях. Старый сравнительный опыт TOP-K/Skyline остаётся двумерным.
+Chapter 3 uses the measurements in `docs/measurements/dimensions`. This is a separate BBS experiment with 2, 3, 4, 6, and 8 dimensions. The main TOP-K/Skyline comparison uses two-dimensional data.
 
 ```bash
 ./run_dimensions.sh
 ```
 
-Для короткого показа:
+For a short demonstration:
 
 ```bash
 ./run_dimensions.sh --sizes 1000 --dimensions 2,4,8 --repeats 3
 ```
 
-Новый запуск сохраняет исходные координаты, попарный эталон, ответ BBS и результаты повторов в отдельной папке. Время запроса, чтения страниц Berkeley DB и посещения узлов R-tree показаны раздельно. Размерность меняет и эффективность отсечения, и размер узла: ёмкость узла во всех опытах равна 64 записям. BBS сверяется с полным попарным сравнением для каждого набора.
+Each run saves the input coordinates, pairwise reference results, BBS results, and repeated measurements in a separate directory. Query time, Berkeley DB page reads, and R-tree node visits are reported separately. Increasing dimensionality affects both pruning and node size: node capacity is fixed at 64 entries in every experiment. BBS results are checked against a full pairwise comparison for each dataset.
 
-На сохранённом опыте с 20 000 записей переход от 2 к 8 измерениям увеличил Skyline с 6 до 3851 точек, медиану времени с 0,087 до 60,297 мс, чтения страниц с 11 до 941. Это измерения конкретного запуска с seed=42, а не обещание одинаковых времён на другом компьютере. Страницы БД не означают физические обращения к SSD.
+In the saved experiment with 20,000 records, increasing the dimension count from 2 to 8 increased the Skyline size from 6 to 3,851 points, median query time from 0.087 to 60.297 ms, and page reads from 11 to 941. These measurements belong to one run with seed 42; timings will vary on other computers. Database page reads are not physical SSD accesses.
 
-## Быстро показать готовую демонстрацию
+## Open the existing demonstration
 
-На рабочем компьютере прежние проверенные результаты находятся в `results/demo`. Эта папка не включается в Git; после клонирования создай её аналог командой `./run_demo.sh`. На этом Mac зависимости уже установлены.
+On the development computer, the earlier verified results are in `results/demo`. This directory is not included in Git. After cloning, run `./run_demo.sh` to generate a new set of results. The dependencies are already installed on the development Mac.
 
 ```bash
 cd "/Users/nikita/Desktop/sorting optimize"
 open results/demo/report.html
 ```
 
-Отчёт на турецком работает без сервера и интернета. В нём можно выбрать распределение данных, TOP-K или Skyline, время или чтения страниц; увидеть графики, найденные объекты, таблицу измерений и стоимость индексов.
+The two-dimensional report is in Turkish and works without a server or internet connection. It provides controls for the data distribution, TOP-K or Skyline, query time or page reads, along with charts, returned records, measurement tables, and index construction costs.
 
-## Повторить эксперимент
+## Repeat the experiment
 
 ```bash
 ./run_demo.sh
 ```
 
-Скрипт собирает программу, проверяет корректность, запускает 12 методов на трёх размерах данных и трёх распределениях, по три повтора. Для каждого запуска создаётся отдельная папка `results/demo-ДАТА-ВРЕМЯ-PID`; существующие результаты сохраняются. Путь к новому `report.html` выводится в конце. Открой этот файл в браузере.
+The script builds the program, checks correctness, and runs 12 methods on three dataset sizes and three distributions, with three repetitions. Each run creates a separate `results/demo-DATE-TIME-PID` directory and preserves existing results. The path to the new `report.html` is printed at the end. Open that file in a browser.
 
-Короткий запуск для показа в аудитории:
+Short run for a classroom demonstration:
 
 ```bash
 ./run_demo.sh --sizes 1000,5000 --repeats 3
 ```
 
-Расширенный эксперимент:
+Larger experiment:
 
 ```bash
 ./run_demo.sh --sizes 1000,10000,100000 --repeats 5 --weight 0.7 --k 10 --cache-kib 256
 ```
 
-На больших наборах SQL Skyline может выполняться долго: это измеряемый алгоритм с дорогой проверкой доминирования. Для живой демонстрации достаточно готового отчёта и короткого запуска.
+SQL Skyline can take a long time on large datasets because dominance checks are expensive. For a live demonstration, use the saved report and a short run.
 
-## Установка на другом компьютере
+## Install on another computer
 
-macOS, с установленными Command Line Tools и Homebrew:
+macOS with Command Line Tools and Homebrew installed:
 
 ```bash
 brew install cmake berkeley-db@5 spatialindex python
@@ -76,9 +76,9 @@ sudo apt-get install build-essential cmake libdb-dev libspatialindex-dev libsqli
 ./run_demo.sh
 ```
 
-Windows: использовать Ubuntu в WSL и команды для Ubuntu. Нативная сборка Windows не проверялась.
+On Windows, use Ubuntu through WSL and follow the Ubuntu commands. A native Windows build has not been tested.
 
-Сборка и запуск отдельных этапов:
+Build and run individual stages:
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -88,60 +88,60 @@ ctest --test-dir build --output-on-failure
 python3 scripts/report.py results/my-run
 ```
 
-`--output` должен указывать на новую папку. Остальные параметры: `--k`, `--weight`, `--seed`, `--repeats`, `--cache-kib`, `--distributions independent,correlated,anticorrelated`. Вес цены задаётся `--weight`, вес расстояния равен `1 − weight`. Разрешены веса от 0 до 1, K=0 и K больше числа записей.
+`--output` must point to a new directory. Other options are `--k`, `--weight`, `--seed`, `--repeats`, `--cache-kib`, and `--distributions independent,correlated,anticorrelated`. The price weight is set by `--weight`; the distance weight is `1 − weight`. Weights from 0 to 1, K=0, and K larger than the record count are supported.
 
-## Что реализовано
+## Implemented methods
 
-| Запрос | Методы |
+| Query | Methods |
 | --- | --- |
-| TOP-K | SQLite `ORDER BY … LIMIT` без индекса и с индексом выражения; Berkeley DB: полная сортировка, heap из K элементов, чтение первых K записей B-tree по score |
-| Skyline | SQLite `NOT EXISTS` без индекса и с `(x,y,id)`; Berkeley DB: Block Nested Loop, binary Divide & Conquer, M-way Divide & Conquer с 8 частями, B-tree, R-tree BBS |
+| TOP-K | SQLite `ORDER BY … LIMIT` with and without an expression index; Berkeley DB full sorting, a heap of K candidates, and reading the first K records from a score-ordered B-tree |
+| Skyline | SQLite `NOT EXISTS` with and without an `(x,y,id)` index; Berkeley DB Block Nested Loop, binary Divide & Conquer, M-way Divide & Conquer with 8 partitions, B-tree, and R-tree BBS |
 
-Два минимизируемых критерия: `x` — нормализованная цена, `y` — нормализованное расстояние до пляжа, оба от 0 до 1. TOP-K минимизирует `w*x + (1-w)*y`, при одинаковом score используется ID. Skyline сохраняет все объекты, для которых нет другого объекта с не худшими обоими критериями и хотя бы одним строго лучшим. Разные ID с одинаковыми координатами сохраняются.
+Both criteria are minimised: `x` is normalised price and `y` is normalised distance from the beach, each between 0 and 1. TOP-K minimises `w*x + (1-w)*y`, using the record ID to break equal-score ties. Skyline retains every record for which no other record is at least as good in both criteria and strictly better in at least one. Records with different IDs and identical coordinates are preserved.
 
-Генератор с seed=42 создаёт независимые, положительно коррелированные и отрицательно коррелированные данные. Коррелированные распределения имеют шум; их точные формулы находятся в `generate()` в `src/main.cpp`. Одинаковый seed даёт общие префиксы при разных N.
+The generator uses seed 42 to produce independent, positively correlated, and negatively correlated data. The correlated distributions include noise; their exact formulas are in `generate()` in `src/main.cpp`. Using the same seed gives shared record prefixes across dataset sizes.
 
-## Как показать SQL
+## Demonstrate the SQL queries
 
 ```bash
 sqlite3 -header -column results/demo/independent_20000/hotels.sqlite < sql/queries.sql
 cat results/demo/independent_20000/query_plans.txt
 ```
 
-`sql/queries.sql` использует стандартные веса 0.5/0.5 и K=20. Для запуска с другими весами используй точные запросы из его `query_plans.txt`. В плане TOP-K без индекса видны `SCAN` и временная B-tree; с индексом — `COVERING INDEX score_idx`.
+`sql/queries.sql` uses the default weights of 0.5/0.5 and K=20. For experiments with other weights, use the exact queries saved in that run's `query_plans.txt`. The unindexed TOP-K plan shows `SCAN` and a temporary B-tree; the indexed plan shows `COVERING INDEX score_idx`.
 
-## Что именно измеряется
+## Measurement method
 
-- Время запроса включает чтение записей, вычисление и получение всех результатов. Генерация данных, построение индексов, открытие соединения и проверка ответа выполняются отдельно.
-- Перед каждым измерением создаётся новое приватное окружение Berkeley DB или соединение SQLite. Открытие handle может загрузить служебные страницы до начала измерения. Кеш ОС не сбрасывается, поэтому это не эксперимент с полностью холодным SSD.
-- Berkeley DB: разности `st_page_in`, `st_page_out`, `st_cache_hit`, `st_cache_miss`. R-tree использует эти же счётчики, поскольку его узлы лежат в Berkeley DB.
-- SQLite: `SQLITE_DBSTATUS_CACHE_MISS`, `CACHE_WRITE`, `CACHE_HIT`. Размер страницы 4096 байт. Сортировка SQLite использует `temp_store=MEMORY`, mmap отключён у обоих движков.
-- Это **I/O страниц между кешем БД и файловым слоем**, а не физические операции SSD. Нельзя выдавать эти числа за системные вызовы `read()` или IOPS устройства. Сравнивать ускорение корректнее внутри одного движка.
-- Отчёт показывает медиану трёх повторов, исходные повторы доступны в CSV. Порядок методов перемешивается воспроизводимо. Версии библиотек, платформа и параметры записаны в `metadata.json`.
-- Загрузка и построение каждого индекса измеряются отдельно, вместе с синхронизацией BDB. В `build.csv` размер каждого индекса указан отдельно; для SQLite это прирост размера файла. Исходные точки для загрузки и индексации BDB уже находятся в RAM; SQLite строит индексы по своей таблице. Эти расходы не являются одинаковыми операциями между движками.
-- SQLite использует транзакцию и журнал; Berkeley DB открыт без транзакционного журнала. Поэтому времена подготовки также не сравнивают одинаковые гарантии восстановления после сбоя. Демонстрационная сборка — Release, C++17, `-ffp-contract=off` для одинакового вычисления score.
+- Query time includes reading records, computation, and collecting all results. Data generation, index construction, connection opening, and result verification are performed separately.
+- Each measurement starts with a new private Berkeley DB environment or SQLite connection. Opening a handle may load metadata pages before timing begins. The operating system cache is retained, so this is not a fully cold SSD experiment.
+- Berkeley DB measurements use differences in `st_page_in`, `st_page_out`, `st_cache_hit`, and `st_cache_miss`. The R-tree uses these same counters because its nodes are stored in Berkeley DB.
+- SQLite uses `SQLITE_DBSTATUS_CACHE_MISS`, `CACHE_WRITE`, and `CACHE_HIT`. Pages are 4,096 bytes. SQLite sorting uses `temp_store=MEMORY`, and memory mapping is disabled for both engines.
+- These counters measure **page I/O between the database cache and the file layer**, not physical SSD operations. They are not counts of `read()` system calls or device IOPS. Speedups are best compared within the same engine.
+- The report shows the median of three repetitions by default; individual measurements are available in CSV files. Method order is shuffled reproducibly. Library versions, platform details, and parameters are saved in `metadata.json`.
+- Loading and construction of each index are measured separately, including Berkeley DB synchronisation. `build.csv` reports each index size separately; SQLite sizes are measured as file growth. Input points for Berkeley DB loading and indexing are already in RAM, while SQLite builds indexes from its table. These preparation steps are not identical operations across engines.
+- SQLite uses a transaction and journal; Berkeley DB runs without a transaction log. Preparation times therefore do not represent equal recovery guarantees. The demonstration uses a Release build, C++17, and `-ffp-contract=off` to keep score calculations consistent.
 
-BNL держит окно кандидатов в RAM. D&C и M-way сначала читают записи из Berkeley DB, сортируют их и обрабатывают разделы в RAM. Это не внешние алгоритмы с выгрузкой разделов на диск. Ограничение кеша БД не ограничивает память C++ контейнеров. B-tree Skyline — специализированный алгоритм для двух измерений. Индекс TOP-K привязан к весам и при их изменении перестраивается новым запуском.
+BNL keeps its candidate window in RAM. D&C and M-way read records from Berkeley DB, sort them, and process partitions in RAM. These implementations do not spill partitions to disk. The database cache limit does not restrict C++ container memory. B-tree Skyline is specialised for two dimensions. The TOP-K index depends on the weights and is rebuilt in a new run when they change.
 
-## Проверка правильности
+## Correctness checks
 
-`--self-test` проверяет все 12 методов на одинаковых наборах: пустой ввод, дубликаты, равные score, крайние веса, K=0, K>N, полностью антискоррелированные и случайные данные. Для небольших наборов эталон Skyline — независимое полное попарное сравнение. Каждый реальный benchmark также сверяет полные результаты: порядок TOP-K и множество Skyline. При несовпадении программа завершится с ошибкой, отчёт с успешной проверкой не будет создан.
+`--self-test` checks all 12 methods on the same datasets: empty input, duplicates, equal scores, boundary weights, K=0, K>N, fully anti-correlated data, and random data. For small datasets, the Skyline reference uses an independent full pairwise comparison. Every benchmark also verifies complete results: ordered TOP-K records and the Skyline set. A mismatch stops the program with an error and prevents a report from claiming successful verification.
 
-## Файлы
+## Files
 
-| Путь | Содержание |
+| Path | Contents |
 | --- | --- |
-| `src/algorithms.cpp` | TOP-K, пять Skyline методов, адаптер libspatialindex → Berkeley DB |
-| `src/store.cpp` | Berkeley DB, ключи B-tree, курсоры, счётчики I/O |
-| `src/main.cpp` | Генератор, SQLite, benchmark, проверки |
-| `sql/queries.sql` | Четыре SQL-запроса для демонстрации |
-| `scripts/report.py` | Автономный HTML-отчёт без внешних зависимостей |
-| `docs/research.md` | Исследование, применения и источники на турецком |
-| `docs/demo-tr.md` | Сценарий защиты на турецком |
-| `results/demo/results.csv` | Все фактические измерения |
-| `results/demo/build.csv` | Время загрузки, построения и размеры индексов |
-| `results/demo/*/answers.csv` | Полные ответы TOP-K и Skyline |
-| `results/demo/*/hotels.csv` | Полный исходный набор данных |
-| `results/demo/*/bdb/` | Реальные файлы Berkeley DB |
+| `src/algorithms.cpp` | TOP-K, five Skyline methods, and the libspatialindex to Berkeley DB adapter |
+| `src/store.cpp` | Berkeley DB access, B-tree keys, cursors, and I/O counters |
+| `src/main.cpp` | Data generation, SQLite, benchmarks, and correctness checks |
+| `sql/queries.sql` | Four SQL queries for demonstration |
+| `scripts/report.py` | Standalone HTML report generator without external dependencies |
+| `docs/research.md` | Research, applications, and sources in Turkish |
+| `docs/demo-tr.md` | Presentation script in Turkish |
+| `results/demo/results.csv` | Individual measurements |
+| `results/demo/build.csv` | Loading and index construction times and sizes |
+| `results/demo/*/answers.csv` | Complete TOP-K and Skyline results |
+| `results/demo/*/hotels.csv` | Complete input datasets |
+| `results/demo/*/bdb/` | Berkeley DB files |
 
-Обзор современных работ 2025–2026 годов в `docs/research.md` отделён от реализованных классических алгоритмов. Их результаты не выданы за результаты этого проекта. На конкретной машине индекс может оказаться дороже полного прохода; отчёт сохраняет и такие результаты.
+The review of recent work from 2025–2026 in `docs/research.md` is separate from the implemented classical algorithms. Published research results are not presented as measurements from this project. An index may be slower than a full scan on a particular workload; the report retains those results as well.
