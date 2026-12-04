@@ -1,0 +1,17 @@
+seed=42
+repeats=3
+cache_kib=256
+page_size=4096
+node_capacity=64
+distribution=independent
+projection=first d coordinates of the same 8D points
+cache=fresh BDB environment per query; OS cache retained; handles opened before timing
+io=Berkeley DB page transfers, not physical SSD operations
+oracle=full pairwise comparison outside query timing
+build_type=Release
+compiler=Apple LLVM 16.0.0 (clang-1600.0.26.3)
+platform=Darwin 24.0.0 arm64
+berkeley_db=5.3.28
+spatialindex=2.1.0
+sizes=1000,5000,20000
+dimensions=2,3,4,6,8

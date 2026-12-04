@@ -1,0 +1,164 @@
+\section{Introduction}
+\label{sec:giris}
+
+Choosing an item often involves more than one criterion. A hotel may be inexpensive but far from the beach, while a nearby hotel may cost more. Similar choices arise when comparing products, housing, or computing resources. A database can support these decisions by ranking records according to user preferences or by removing alternatives that are worse than others.
+
+This project studies two query types used for this purpose: TOP-K and Skyline. It compares their implementations on the same data and examines how sorting, indexing, and pruning affect query time and database page reads. SQL queries provide a relational baseline, while Berkeley DB is used for the key-value implementations.
+
+\subsection{Aim and Scope}
+\label{subsec:amac_kapsam}
+
+The aim is to evaluate ways of reducing the cost of multi-criteria queries without changing their answers. The main questions are whether an index reduces the amount of data read, how the benefit changes with dataset size and distribution, and whether faster queries justify the time and storage needed to build the index.
+
+The prototype uses two attributes: a price value $x$ and a distance value $y$. Both are generated on a normalised scale from 0 to 1, with smaller values preferred. For a record $p$, the TOP-K score is
+\begin{equation}
+    s(p) = w x_p + (1-w)y_p, \qquad 0 \leq w \leq 1.
+    \label{eq:score}
+\end{equation}
+The query returns the $\min(K,N)$ records with the smallest scores, where $N$ is the dataset size. Equal scores are ordered by record ID. A Skyline query does not use this weight. Record $a$ dominates record $b$ if
+\begin{equation}
+    x_a \leq x_b \;\land\; y_a \leq y_b
+    \;\land\; (x_a < x_b \;\lor\; y_a < y_b).
+    \label{eq:dominance}
+\end{equation}
+The Skyline contains every record that is not dominated by another record. Its size depends on the data. Different IDs with identical coordinates are retained.
+
+The work covers synthetic data generation, SQL baselines, Berkeley DB implementations, correctness checks, and performance reporting. TOP-K is evaluated using full sorting, a bounded heap, and a fixed-weight score index. Skyline is evaluated using Block Nested Loop (BNL), binary Divide and Conquer (D\&C), M-way D\&C, an ordered B-tree scan, and R-tree Branch-and-Bound Skyline (BBS).
+
+The initial experiments use 1,000, 5,000, and 20,000 records with independent, correlated, and anti-correlated distributions. Larger datasets can be selected through the command line. The current scope is a local, two-dimensional prototype. General high-dimensional queries, distributed execution, continuous updates, and real hotel data are not included. BNL keeps its candidate window in memory; D\&C and M-way D\&C load and process their partitions in memory. Their measured query time includes the initial database scan, but they do not reproduce external-memory algorithms with disk spilling.
+
+\subsection{Literature Review}
+\label{subsec:literatur}
+
+B\"orzs\"onyi, Kossmann, and Stocker introduced the Skyline operator into database query processing and examined SQL formulations, BNL, and divide-and-conquer methods~\cite{borzsonyi2001skyline}. Their study provides the basis for the dominance relation and the comparison of scan-based methods in this project. It also motivates testing different data distributions: data with conflicting attributes can produce a much larger Skyline than data whose attributes improve together.
+
+Fagin, Lotem, and Naor studied TOP-K aggregation over separately sorted attribute lists~\cite{fagin2003aggregation}. Their Threshold Algorithm uses score bounds to determine when further access is unnecessary. This establishes an important distinction between reducing sorting work and avoiding data access. The current prototype compares full sorting, a heap, and a precomputed score index; it does not implement the Threshold Algorithm.
+
+Papadias et al. proposed BBS, which traverses an R-tree progressively and prunes regions dominated by previously discovered Skyline points~\cite{papadias2003bbs}. Their I/O optimality result applies to the access model in that paper. This project instead measures the page activity of a concrete implementation: libspatialindex constructs the tree, and a custom storage manager stores its nodes in Berkeley DB. Node visits and database page reads are therefore not assumed to be the same quantity.
+
+Recent work considers different ways of reducing the amount of data processed. De Lorenzis and Martinenghi investigate partitioning, preliminary filtering, and parallel computation of flexible skylines in PySpark~\cite{delorenzis2025flexible}. Their 2025 preprint concerns preference constraints and parallel execution, which differ from the classical local Skyline query used here. Torres-Avil\'es et al. study constrained and enumerating Skyline queries directly over a compact $k^2$-tree representation~\cite{torresaviles2026compact}. Their 2026 work shows how compressed indexing can support queries without fully decompressing the data. Neither approach is claimed as implemented in this prototype.
+
+The contribution of this project is an experimental comparison under a shared data model and validation procedure, rather than a new query algorithm. It brings SQL baselines, Berkeley DB scans, B-tree indexes, and a Berkeley DB-backed R-tree into one benchmark. Index construction is measured separately from querying, and database page activity is distinguished from physical storage-device I/O. This makes it possible to discuss both the benefit and the cost of an optimisation.
+
+\newpage
+\section{System Analysis and Feasibility}
+\label{sec:analiz_fizibilite}
+
+\subsection{System Analysis}
+\label{subsec:sistem_analizi}
+
+The system is a command-line experimental tool. Its inputs are dataset sizes, distribution names, the random seed, $K$, the price weight $w$, the number of repetitions, the database cache setting, and an output directory. Each generated record contains an ID and the two numeric attributes. The same records are loaded into SQLite and Berkeley DB so that methods can be checked against the same expected answers.
+
+The processing stages are as follows:
+\begin{enumerate}
+    \item Generate the datasets using a fixed seed and save the source records.
+    \item Load SQLite and Berkeley DB, then construct the required indexes. Record preparation time and storage size separately.
+    \item Open a fresh database connection or private environment for each measured query, execute the selected method, and collect time and page-cache counters.
+    \item Compare the complete answer with a reference result. Preserve TOP-K order and compare Skyline membership independently of output order.
+    \item Save individual measurements in CSV files and generate a local HTML report with medians, charts, and result tables.
+\end{enumerate}
+
+SQLite TOP-K uses \texttt{ORDER BY} and \texttt{LIMIT}, with and without an index on the weighted expression. The expression in the query must match the indexed expression~\cite{sqliteexpression}. SQL Skyline uses a correlated \texttt{NOT EXISTS} subquery to test whether a dominating record exists. An index on $(x,y,\mathrm{ID})$ provides the indexed baseline. Berkeley DB stores the primary records, score-ordered records, coordinate-ordered records, and serialised R-tree nodes in separate database files. The storage and query strategy interfaces of libspatialindex support this integration~\cite{spatialindexoverview}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}p{0.25\textwidth}Y@{}}
+\toprule
+Requirement & Implementation or acceptance condition \\
+\midrule
+Reproducible input & Record the seed and parameters; use identical records for all methods. \\
+Comparable queries & Use the same score, tie-breaking rule, and strict dominance definition throughout. Compare performance within each query type. \\
+Correctness & Reject mismatching answers. Include empty inputs, duplicate coordinates, tied scores, $K=0$, $K>N$, and weights 0 and 1 in checks. \\
+Measured access cost & Include record retrieval and computation in query time; report database page reads and writes alongside time. \\
+Separate preparation & Report data loading, index construction, and index size outside the query measurement. \\
+Inspectable output & Save raw repetitions, full answers, dataset files, parameters, and SQL query plans. \\
+\bottomrule
+\end{tabularx}
+\caption{Main requirements of the experimental system.}
+\label{tab:requirements}
+\end{table}
+
+The default experiment uses $K=20$, $w=0.5$, seed 42, three repetitions, 4,096-byte pages, and a 256 KiB database cache target. Twelve methods across three sizes and three distributions produce 324 query measurements. Each method's time is summarised by the median of its repetitions. Method order is shuffled reproducibly to reduce a fixed execution-order effect.
+
+Several measurement limits must be kept explicit. Berkeley DB page reads come from \texttt{st\_page\_in}; SQLite uses its page-cache miss counter. Reopening a database does not clear the operating-system file cache, and opening a handle may read metadata before the timer starts. These values describe database-cache and file-layer activity, not physical SSD IOPS. The cache setting does not limit the memory used by candidate lists or sorted partitions. A fixed-weight score index must be rebuilt when its weights change. SQL and Berkeley DB preparation also use different journalling arrangements, so their preparation times do not represent identical recovery guarantees.
+
+\subsection{Feasibility}
+\label{subsec:fizibilite}
+
+A working local prototype is already available. The present report documents its scope, design choices, and experimental limits. The remaining work towards the second interim report is to broaden the measurements, check their repeatability, and explain where each method is useful or costly. This can be done with the existing implementation and publicly available software.
+
+\subsubsection{Software Feasibility}
+\label{subsubsec:yazilim_fizibilitesi}
+
+The main implementation uses C++17 and CMake. Berkeley DB exposes ordered cursors and page-cache statistics, which are sufficient for the key-value experiments. SQLite supplies the SQL baseline and query plans. libspatialindex provides the R-tree and the interfaces needed to place its nodes in Berkeley DB. Python is used only to generate the HTML report from saved data; this reporting step uses the Python standard library.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}p{0.28\textwidth}Y@{}}
+\toprule
+Component & Role and available evidence \\
+\midrule
+C++17 and CMake & Build the data generator, storage adapter, query algorithms, and benchmark executable. \\
+Berkeley DB 5.3.28 & Persistent key-value records, B-tree access, and page-cache measurements. \\
+SQLite 3.43.2 & Execute indexed and unindexed SQL baselines on the same data. \\
+libspatialindex 2.1.0 & Construct and query the R-tree through the Berkeley DB storage adapter. \\
+Python 3 and a browser & Produce and display an offline HTML report without a server. \\
+LaTeX & Prepare the interim reports, references, and Gantt chart. \\
+\bottomrule
+\end{tabularx}
+\caption{Software used by the current prototype. Library versions refer to the recorded demo environment.}
+\label{tab:software}
+\end{table}
+
+The current build has been exercised on macOS with an ARM64 processor. Linux installation instructions are provided, but those instructions are not evidence of a completed Linux test. Keeping the dependency versions and build commands in the project helps another user reproduce the environment. No paid database service or hosted application is required.
+
+\subsubsection{Hardware Feasibility}
+\label{subsubsec:donanim_fizibilitesi}
+
+The present experiments can run on a local laptop. They do not require a GPU, a cluster, or cloud storage. A machine capable of building C++17 software and keeping the selected dataset in memory is sufficient for the implemented approach. The current demo directory occupies approximately 37 MiB, including datasets, databases, and reports. Reserving 1 GiB of free working space is a practical allowance for several runs, rather than a measured minimum requirement.
+
+For larger datasets, memory demand grows because D\&C loads the records and BNL can retain many candidates. Anti-correlated data is particularly demanding when much of the dataset belongs to the Skyline. The SQL \texttt{NOT EXISTS} baseline can also become slow, so increasing $N$ needs to be gradual. Repeated runs should use the same machine and avoid unrelated heavy workloads. Hardware and cache conditions must be recorded when results from different runs are compared.
+
+\subsubsection{Time Feasibility (Gantt)}
+\label{subsubsec:zaman_fizibilitesi}
+
+The schedule follows the announced autumn-semester dates. Teaching begins on 28 September 2026. Interim Report 1 is due on 6 November 2026, and Interim Report 2 is due on 4 December 2026. Figure~\ref{fig:gantt} shows a semester work plan; the bars indicate planned allocation, not a log of hours already spent. Week 1 begins on 28 September, week 6 on 2 November, and week 10 on 30 November. The final activity ends at the second report deadline.
+
+\begin{figure}[H]
+\centering
+\begin{ganttchart}[
+    hgrid,
+    vgrid,
+    x unit=0.79cm,
+    y unit title=0.55cm,
+    y unit chart=0.60cm,
+    title label font=\small,
+    bar label font=\small,
+    milestone label font=\small,
+    bar label node/.append style={text width=5.6cm,align=right},
+    milestone label node/.append style={text width=5.6cm,align=right},
+    bar/.append style={fill=black!35},
+    milestone/.append style={fill=black},
+    bar height=0.5,
+    milestone height=0.5
+]{1}{10}
+\gantttitle{Semester week}{10} \\
+\gantttitlelist{1,...,10}{1} \\
+\ganttbar{Scope and literature review}{1}{3} \\
+\ganttbar{Data model and experiment design}{2}{3} \\
+\ganttbar{SQL and Berkeley DB prototype}{3}{5} \\
+\ganttbar{Correctness and pilot runs}{5}{6} \\
+\ganttbar{Interim Report 1 preparation}{5}{6} \\
+\ganttmilestone{Report 1: 6 November}{6} \\
+\ganttbar{Expanded and repeated measurements}{7}{8} \\
+\ganttbar{Query and index-cost analysis}{8}{9} \\
+\ganttbar{Interim Report 2 preparation}{9}{10} \\
+\ganttmilestone{Report 2: 4 December}{10}
+\end{ganttchart}
+\caption{Work plan aligned with the autumn-semester submission dates. Milestones fall within the indicated weeks.}
+\label{fig:gantt}
+\end{figure}
+
+The period between the two reports is reserved for measurements and analysis rather than a new system design. Existing code and automated checks make that period usable for testing larger inputs and checking index construction costs. If a large SQL Skyline run takes too long, it can be reported separately while the common dataset sizes remain available for a complete comparison. The plan keeps the final week for writing and checking the second report. No final-presentation deadline is assumed because one has not been supplied.

@@ -1,0 +1,94 @@
+\newpage
+\section{Sistem Tasarımı / System Design}
+\label{sec:system_design}
+
+\subsection{Sistemin Genel Görünümü ve Önerilen Metot / System Overview and Proposed Method}
+\label{subsec:system_overview}
+
+The system compares TOP-K and Skyline query methods using the same generated records. It creates the datasets, stores them in SQLite and Berkeley DB, runs the queries, checks their results, and saves the measurements. A Python script converts the saved measurements into an HTML report. The report displays completed experiments; changing a selection in the browser does not execute a new query.
+
+SQLite provides the SQL baseline. Berkeley DB stores records and B-tree indexes. The R-tree is created with libspatialindex, while a custom storage manager saves its nodes in Berkeley DB. This allows R-tree queries to use the same database page counters as the other Berkeley DB methods. The proposed improvement is to reduce unnecessary sorting and record access through indexing and dominance pruning.
+
+\subsection{Materyal ve Veri Kümesi / Materials and Dataset}
+\label{subsec:materials_dataset}
+
+\subsubsection{Libraries and Installation}
+
+The implementation uses C++17 and CMake. Berkeley DB 5.3.28 provides key--value storage through its C API, SQLite 3.43.2 executes SQL, and libspatialindex 2.1.0 provides the R*-tree and traversal interfaces. Python 3 generates the reports without additional Python packages. The implementation and examples were tested on macOS with an ARM64 processor.
+
+On macOS with Homebrew and Apple's Command Line Tools installed, the dependencies and project can be built as follows:
+
+\begin{verbatim}
+brew install cmake berkeley-db@5 spatialindex python
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j 4
+ctest --test-dir build --output-on-failure
+\end{verbatim}
+
+CMake finds SQLite in the Apple SDK on the tested computer. If its development files are unavailable, SQLite can be installed separately. Installation instructions for Debian and Ubuntu are included in \texttt{docs/libraries.md}.
+
+Two small tutorials demonstrate the libraries before the complete benchmark. The first writes and reads a Berkeley DB key using \texttt{put} and \texttt{get}, then executes a SQLite TOP-K query using prepared statements. The second inserts three points into an in-memory R-tree and checks a rectangle query. These follow the documented APIs~\cite{berkeleydb_c_api,sqlite_c_api,libspatialindex_overview}.
+
+\begin{verbatim}
+./build/examples/bdb_sql_basics
+./build/examples/rtree_basics
+\end{verbatim}
+
+The first example returns \texttt{Hotel A} from Berkeley DB and record IDs 2 and 3 from SQLite. The second returns R-tree IDs 1 and 3. Both print \texttt{PASS} after checking their answers. These tutorials use temporary memory storage; the performance experiments use persistent Berkeley DB files.
+
+\subsubsection{Dataset}
+
+The main comparison uses synthetic hotel records with an identifier, normalised price, and normalised distance from the beach. Both criteria are minimised. Independent, correlated, and anti-correlated distributions are tested at 1,000, 5,000, and 20,000 records. TOP-K uses $K=20$ and equal weights in the default experiment.
+
+A separate Skyline experiment uses 2, 3, 4, 6, and 8 dimensions. The additional coordinates represent generic independent criteria on $[0,1)$, rather than measured hotel properties. Each dataset is generated with seed 42. Lower-dimensional datasets are projections of the same eight-dimensional records, so the identifiers and shared coordinates remain unchanged. This experiment isolates the effect of adding criteria while holding the record count fixed.
+
+\subsection{Kullanılan Metotların Kısa Açıklaması / Brief Description of the Methods Used}
+\label{subsec:methods_used}
+
+\subsubsection{TOP-K and Skyline Methods}
+
+TOP-K assigns each record a weighted score and returns the lowest $K$ scores. The implemented methods are SQL \texttt{ORDER BY ... LIMIT}, full sorting, a bounded heap, and an ordered score index. The heap reduces sorting work but still reads every record. The score index can stop after $K$ records; changing the weights requires rebuilding it.
+
+Skyline returns records that are not dominated by another record. The comparison includes SQL \texttt{NOT EXISTS}, Block Nested Loop, Divide and Conquer, M-way Divide and Conquer, an ordered B-tree scan, and Branch-and-Bound Skyline (BBS). BNL keeps a candidate set in memory. The divide-and-conquer variants sort and merge partitions in memory after reading the database. The B-tree method exploits the order of two-dimensional coordinates.
+
+\subsubsection{Branch-and-Bound Skyline}
+
+BBS follows the R-tree approach described by Papadias et al.~\cite{papadias2005progressive}. It is implemented through libspatialindex's \texttt{IQueryStrategy} interface, without modifying the library itself:
+
+\begin{enumerate}
+    \item Place entries in a priority queue using the sum of their minimum coordinates.
+    \item Remove the entry with the smallest priority and check whether a known Skyline point dominates its lower corner.
+    \item Discard dominated entries. For a surviving internal entry, read its child node and examine its entries.
+    \item For a surviving point, add it to the Skyline. Continue until the queue is empty.
+\end{enumerate}
+
+Dominance requires at least one strictly better coordinate. Records with identical coordinates therefore remain separate results. The multidimensional experiment uses the same general dominance checks for every tested dimension count. The original two-dimensional benchmark retains its specialised lookup optimisation.
+
+\subsubsection{Correctness and I/O Measurement}
+
+A small example contains points $(0.2,0.8)$, $(0.5,0.5)$, $(0.8,0.2)$, $(0.9,0.9)$, $(0.2,0.8)$, and $(0.3,0.9)$, with IDs 1 to 6. BBS correctly returns IDs 1, 2, 3, and 5. The duplicate coordinates are retained, while IDs 4 and 6 are dominated. Every multidimensional benchmark result is also compared with an independent full pairwise calculation, outside the query timer.
+
+Each query starts with a new Berkeley DB environment. The configured database cache target is 256 KiB and pages are 4,096 bytes. Query time includes index loading, traversal, and result collection; database handle opening, index construction, and correctness checks are excluded. The operating system cache is retained. Page reads are measured as the change in Berkeley DB's \texttt{st\_page\_in} counter. These measure transfers into the database cache, not physical SSD operations. Visited R-tree nodes are counted separately.
+
+The following measurements are medians of three runs with 20,000 independent records. All results matched the reference, and queries wrote no database pages.
+
+\begin{table}[htbp]
+\centering
+\caption{Effect of dimension count on BBS with 20,000 records}
+\label{tab:bbs_dimensions}
+\begin{tabular}{rrrrr}
+\hline
+Dimensions & Skyline size & Time (ms) & Page reads & Node reads \\
+\hline
+2 & 6 & 0.087 & 11 & 7 \\
+3 & 66 & 0.424 & 48 & 43 \\
+4 & 180 & 1.783 & 167 & 119 \\
+6 & 1,196 & 10.922 & 615 & 341 \\
+8 & 3,851 & 60.297 & 941 & 437 \\
+\hline
+\end{tabular}
+\end{table}
+
+With more criteria, more records survive dominance checks and BBS visits more nodes. Node capacity is fixed at 64 entries, so a node also requires more bytes as dimensions increase. The rise in page reads reflects both effects. These results describe this dataset and implementation; they do not imply that every dataset has the same performance trend. Index construction time and file size are reported separately.
+
+The experiment can be repeated with \texttt{./run\_dimensions.sh}. The saved measurements and a ready HTML report are included in \texttt{docs/measurements/dimensions/}.

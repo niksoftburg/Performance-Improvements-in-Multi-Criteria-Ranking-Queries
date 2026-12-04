@@ -1,0 +1,7 @@
+/build/
+/build-debug/
+/results/
+__pycache__/
+.DS_Store
+/tmp/
+/output/
